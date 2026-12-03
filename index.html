@@ -7,22 +7,36 @@
 <style>
   html,body{margin:0;background:#0a0a12;color:#ddd;font-family:Segoe UI,Roboto,Arial,sans-serif;height:100%;}
   body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100%;padding:12px;box-sizing:border-box;}
-  h1{color:#c0392b;text-shadow:0 0 12px #c0392b;letter-spacing:2px;margin:0 0 6px;}
-  .wrap{text-align:center;max-width:960px;}
+  h1{color:#c0392b;text-shadow:0 0 12px #e74c3c;letter-spacing:2px;margin:4px 0 6px;font-size:26px;}
+  .wrap{text-align:center;max-width:960px;width:100%;}
+  #hud{display:flex;justify-content:space-between;align-items:center;max-width:840px;margin:0 auto 6px;font-size:15px;color:#c7c7d6;}
+  #hud .side{display:flex;gap:18px;}
+  #hud span b{color:#e8b8b8;}
+  #hud .diff{color:#9ae09a;}
   canvas{background:#111;border:2px solid #3a2a2a;border-radius:10px;box-shadow:0 0 40px rgba(192,57,43,.35);display:block;margin:0 auto;cursor:crosshair;}
-  .hint{color:#9aa;font-size:14px;margin:10px 0 0;line-height:1.5;}
+  .hint{color:#9aa;font-size:14px;margin:8px 0 0;line-height:1.5;}
   .hint b{color:#e8b8b8;}
   .keys span{display:inline-block;border:1px solid #666;border-radius:5px;padding:1px 7px;margin:0 2px;background:#222;}
-  .overlay{position:absolute;inset:0;margin:auto;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.85);border-radius:10px;border:2px solid #3a2a2a;}
+  .overlay{position:absolute;inset:0;margin:auto;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.86);border-radius:10px;border:2px solid #3a2a2a;}
   .overlay.show{display:flex;}
-  .panel{text-align:center;max-width:520px;padding:20px;color:#ddd;}
-  .panel h2{color:#c0392b;margin:0 0 10px;}
+  .panel{text-align:center;max-width:540px;padding:20px;color:#ddd;}
+  .panel h2{color:#e74c3c;margin:0 0 10px;text-shadow:0 0 10px #e74c3c;}
   .panel p{font-size:16px;line-height:1.55;}
+  .diffbtns{display:flex;gap:12px;justify-content:center;margin:16px 0 6px;}
+  .diffbtns button{font:inherit;font-weight:700;padding:12px 22px;border:none;border-radius:10px;cursor:pointer;color:#fff;}
+  .diffbtns button.easy{background:#27ae60}.diffbtns button.norm{background:#e67e22}.diffbtns button.hard{background:#c0392b}
+  .diffbtns button:hover{filter:brightness(1.15);}
+  .btn{display:inline-block;margin-top:8px;padding:12px 26px;background:#444;color:#fff;border:none;border-radius:10px;font:inherit;font-weight:700;cursor:pointer;}
+  .btn:hover{background:#666;}
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>⚡ ЭСТАФЕТА УЖАСА</h1>
+  <div id="hud">
+    <div class="side"><span>⏱ <b id="tmr">00:00</b></span><span>🦴 <b id="scr">0</b></span></div>
+    <div class="side"><span class="diff" id="dff">Сложность: Норм</span></div>
+  </div>
   <div style="position:relative;display:inline-block;">
     <canvas id="cv" width="840" height="448"></canvas>
     <div class="overlay" id="ov">
@@ -30,9 +44,9 @@
     </div>
   </div>
   <p class="hint">
-    <b>Игрок 1 — ЖЕРТВА:</b> <span>← ↑ ↓ → / WASD</span> — движение, <span>SPACE/E</span> — спрятаться в кустах (нельзя двигаться, пока спрятался).<br>
-    <b>Игрок 2 — ОТВЛЕКАЮЩИЙ:</b> <b>клик мышью</b> по карте — бросить камень (шум заманивает монстра туда), чтобы увести его от жертвы.<br>
-    Дойдите до зелёного выхода, не дайте монстру поймать жертву. 😈
+    <b>Жертва (Игрок 1):</b> <span>← ↑ ↓ → / WASD</span> — бег, <span>SPACE</span> — спрятаться в кустах (и выйти).<br>
+    <b>Отвлекающий (Игрок 2):</b> <b>клик</b> по карте — бросить камень и увести дракона.<br>
+    Дойди до <span style="color:#7fe07f">зелёного выхода</span>, не дай дракону поймать. Настрой сложность на старте! 😈
   </p>
 </div>
 
@@ -40,7 +54,6 @@
 "use strict";
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 const W=cv.width,H=cv.height,TILE=28,COLS=W/TILE,ROWS=H/TILE;
-// карта: # стена, . пол, B кусты(укрытие), E выход, M старт монстра, Y старт жертвы
 const MAP=[
 "##############################",
 "#Y..........B........#...E....",
@@ -66,162 +79,197 @@ for(let r=0;r<ROWS;r++){grid[r]=[];const row=MAP[r]||'';for(let c=0;c<COLS;c++){
 function solid(x,y){x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=COLS||y>=ROWS)return true;return SOLID[grid[y][x]]===1;}
 function tile(x,y){return {x:Math.floor(x/TILE),y:Math.floor(y/TILE)};}
 
-const player={x:(startY.x+0.5)*TILE,y:(startY.y+0.5)*TILE,hidden:false,caught:false};
-const monster={x:(startM.x+0.5)*TILE,y:(startM.y+0.5)*TILE,dir:0,state:'patrol',investigateUntil:0,lastSeen:null};
-let noise=null,noiseTimer=0,noiseCooldown=0,over=false,result=null;
+// ---------- ЗВУК (синтез, без файлов) ----------
+let AC=null;
+function audio(){ if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}} return AC; }
+function noiseBurst(dur,vol,freqMin,freqMax){const c=audio();if(!c)return;const t=c.currentTime;const b=c.createBuffer(1,c.sampleRate*dur,c.sampleRate);const d=b.getChannelData(0);for(let i=0;i<d.length;i++){d[i]=(Math.random()*2-1)*(1-i/d.length);}const s=c.createBufferSource();s.buffer=b;const f=c.createBiquadFilter();f.type='bandpass';f.frequency.value=(freqMin+freqMax)/2;f.Q.value=1.2;const g=c.createGain();g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);s.connect(f);f.connect(g);g.connect(c.destination);s.start(t);}
+function tone(freq,dur,type,vol,slideTo){const c=audio();if(!c)return;const t=c.currentTime;const o=c.createOscillator();const g=c.createGain();o.type=type;o.frequency.setValueAtTime(freq,t);if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(vol,t+0.012);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+dur+0.02);}
+function sHide(){if(audio()){tone(300,0.12,'sine',0.22);tone(560,0.14,'sine',0.18,0.05);}}
+function sThrow(){if(audio())noiseBurst(0.18,0.35,900,2600);}
+function sRoar(){if(audio()){tone(95,0.6,'sawtooth',0.28,55);tone(60,0.7,'square',0.18,40);}}
+function sScream(){if(audio()){tone(700,0.5,'sawtooth',0.3,280);}}
+function sWin(){if(audio()){const ns=[392,494,587,784];ns.forEach((f,i)=>tone(f,0.28,'triangle',0.24,i*0.13));}}
+
+// ---------- СОСТОЯНИЕ ----------
+const DIFF={easy:{speed:1.75,chase:2.35,vision:5,name:'Легко'},norm:{speed:2.4,chase:3.0,vision:6.5,name:'Норм'},hard:{speed:3.0,chase:3.8,vision:8,name:'Сложно'}};
+let diff=DIFF.norm;
+let running=false,over=false,result=null,startTime=0,score=0,surviveSeconds=0;
+const player={x:0,y:0,hidden:false,walk:0};
+const monster={x:0,y:0,dir:0,state:'patrol',investigateUntil:0,lastSeen:null,walk:0};
+let noise=null,noiseTimer=0,noiseCooldown=0;
+let overShow=false,lastDiffKey='norm';
 let keys={};
 
-// общий свет/тайминг
+function mainReset(){
+  player.x=(startY.x+0.5)*TILE;player.y=(startY.y+0.5)*TILE;player.hidden=false;player.walk=0;
+  monster.x=(startM.x+0.5)*TILE;monster.y=(startM.y+0.5)*TILE;monster.state='patrol';monster.investigateUntil=0;monster.lastSeen=null;
+  noise=null;noiseTimer=0;noiseCooldown=0;
+}
+function startGame(){
+  mainReset();running=true;over=false;overShow=false;result=null;startTime=performance.now();surviveSeconds=0;score=0;
+  hideOverlay();document.getElementById('dff').textContent='Сложность: '+diff.name;
+  audio(); // инициализация звука по действию пользователя
+}
+
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
-function los(x0,y0,x1,y1){ // линия видимости между двумя точками (пикс.)
-  const sx=x0/TILE, sy=y0/TILE, ex=x1/TILE, ey=y1/TILE;
-  const steps=Math.max(Math.abs(ex-sx),Math.abs(ey-sy))*2;
-  for(let i=1;i<steps;i++){const t=i/steps;
-    const tx=Math.floor(sx+(ex-sx)*t), ty=Math.floor(sy+(ey-sy)*t);
-    if(solid(tx,ty))return false;}
-  return true;
-}
+function los(x0,y0,x1,y1){const sx=x0/TILE,sy=y0/TILE,ex=x1/TILE,ey=y1/TILE;const steps=Math.max(Math.abs(ex-sx),Math.abs(ey-sy))*2;for(let i=1;i<steps;i++){const t=i/steps;if(solid(Math.floor(sx+(ex-sx)*t),Math.floor(sy+(ey-sy)*t)))return false;}return true;}
 
-function reset(){
-  player.x=(startY.x+0.5)*TILE;player.y=(startY.y+0.5)*TILE;player.hidden=false;player.caught=false;
-  monster.x=(startM.x+0.5)*TILE;monster.y=(startM.y+0.5)*TILE;monster.state='patrol';
-  noise=null;noiseTimer=0;over=false;result=null;
+function movePlayer(dx,dy){if(player.hidden||!running)return;const nx=player.x+dx,ny=player.y+dy;
+  if(!solid(nx/TILE,player.y/TILE))player.x=nx;
+  if(!solid(player.x/TILE,ny/TILE))player.y=ny;
+  if(dx||dy)player.walk+=0.35;
+  for(const e of exitCells){const t=tile(player.x,player.y);if(t.x===e.x&&t.y===e.y){over=true;result='win';running=false;score+=200;sWin();}}
 }
-
-function movePlayer(dx,dy){
-  if(player.hidden||over)return;
-  const nx=player.x+dx, ny=player.y+dy;
-  if(!solid(nx/TILE,ny/TILE)&&!solid((player.x+dx)/TILE,(player.y)/TILE)&&!solid((player.x)/TILE,(player.y+dy)/TILE)){
-    player.x=nx;player.y=ny;
-  } else {
-    if(!solid(nx/TILE,player.y/TILE))player.x=nx;
-    if(!solid(player.x/TILE,ny/TILE))player.y=ny;
-  }
-  // выход
-  for(const e of exitCells){if(tile(player.x,player.y).x===e.x&&tile(player.x,player.y).y===e.y){over=true;result='win';}}
-}
-
-function nearBush(){const t=tile(player.x,player.y);return MAP[t.y].charAt(t.x)==='B';}
-function toggleHide(){if(player.hidden){player.hidden=false;}else if(nearBush()){player.hidden=true;}}
+function nearBush(){const t=tile(player.x,player.y);return (MAP[t.y]||'').charAt(t.x)==='B';}
+function toggleHide(){if(!running)return;if(player.hidden){player.hidden=false;}else if(nearBush()){player.hidden=true;sHide();}}
 
 function updateMonster(dt){
-  const pm=tile(player.x,player.y), cm=tile(monster.x,monster.y);
-  const canSee = !player.hidden && dist(player,monster)<TILE*6 && los(monster.x,monster.y,player.x,player.y);
+  if(!running)return;
+  const canSee=!player.hidden&&dist(player,monster)<TILE*diff.vision&&los(monster.x,monster.y,player.x,player.y);
   const now=performance.now()/1000;
-
-  // выбор цели
   let target=null;
-  if(noise && now<noiseTimer){ target={x:noise.x,y:noise.y}; monster.state='investigate'; monster.investigateUntil=now+2.5; }
-  else if(now<monster.investigateUntil && monster.investigateUntil>0){ target={x:monster.lastSeen?monster.lastSeen.x:monster.x,y:monster.lastSeen?monster.lastSeen.y:monster.y}; }
-  else if(canSee){ target={x:player.x,y:player.y}; monster.state='chase'; monster.lastSeen={x:player.x,y:player.y}; }
-  else { monster.state='patrol'; }
-
+  if(noise&&now<noiseTimer){target={x:noise.x,y:noise.y};monster.state='investigate';monster.investigateUntil=now+2.5;}
+  else if(now<monster.investigateUntil&&monster.lastSeen){target={x:monster.lastSeen.x,y:monster.lastSeen.y};}
+  else if(canSee){target={x:player.x,y:player.y};monster.state='chase';monster.lastSeen={x:player.x,y:player.y};if(monster.state!=='lastchase')sRoar();}
+  else monster.state='patrol';
   let mvx=0,mvy=0;
-  if(target){
-    const a=Math.atan2(target.y-monster.y,target.x-monster.x);
-    mvx=Math.cos(a);mvy=Math.sin(a);
-  } else {
-    // медленное блуждание
-    if(Math.random()<0.02){monster.dir=Math.random()*Math.PI*2;}
-    mvx=Math.cos(monster.dir);mvy=Math.sin(monster.dir);
-  }
-  const speed = monster.state==='chase'? TILE*2.1 : TILE*1.25;
-  const nx=monster.x+mvx*speed*dt, ny=monster.y+mvy*speed*dt;
+  if(target){const a=Math.atan2(target.y-monster.y,target.x-monster.x);mvx=Math.cos(a);mvy=Math.sin(a);}
+  else{if(Math.random()<0.02)monster.dir=Math.random()*6.28;mvx=Math.cos(monster.dir);mvy=Math.sin(monster.dir);}
+  const speed=monster.state==='chase'?TILE*diff.chase:TILE*diff.speed;
+  const nx=monster.x+mvx*speed*dt,ny=monster.y+mvy*speed*dt;
   if(!solid(nx/TILE,monster.y/TILE))monster.x=nx;
   if(!solid(monster.x/TILE,ny/TILE))monster.y=ny;
-
-  // поймали?
-  if(dist(player,monster)<TILE*0.75){
-    if(player.hidden){ if(dist(player,monster)<TILE*0.55){over=true;result='lose';} }
-    else { over=true;result='lose'; }
-  }
+  if(mvx||mvy)monster.walk+=speed*dt/10;
+  const caught = player.hidden ? (dist(player,monster)<TILE*0.55) : (dist(player,monster)<TILE*0.7);
+  if(caught){over=true;result='lose';running=false;sScream();}
 }
 
 function update(dt){
-  if(over)return;
-  const sp=TILE*3.2;
-  let dx=0,dy=0;
-  if(keys['ArrowLeft']||keys['KeyA'])dx=-1;
-  if(keys['ArrowRight']||keys['KeyD'])dx=1;
-  if(keys['ArrowUp']||keys['KeyW'])dy=-1;
-  if(keys['ArrowDown']||keys['KeyS'])dy=1;
+  if(!running)return;
+  surviveSeconds+=(performance.now()-startTime)/1000; startTime=performance.now();
+  score=Math.floor(surviveSeconds)*10;
+  const sp=TILE*3.4;let dx=0,dy=0;
+  if(keys['ArrowLeft']||keys['KeyA'])dx=-1; if(keys['ArrowRight']||keys['KeyD'])dx=1;
+  if(keys['ArrowUp']||keys['KeyW'])dy=-1;  if(keys['ArrowDown']||keys['KeyS'])dy=1;
   movePlayer(dx*sp*dt,dy*sp*dt);
-
-  // шум игрока 2
   if(noiseCooldown>0)noiseCooldown-=dt;
   updateMonster(dt);
 }
 
+// ---------- РИСОВАНИЕ ----------
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+
+function drawHuman(px,py,walk,hidden){
+  ctx.save();ctx.translate(px,py);
+  const stp=Math.sin(walk);
+  // ноги
+  ctx.strokeStyle='#2b4a78';ctx.lineWidth=3;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(-3,-1);ctx.lineTo(-6,6*Math.max(0,stp));ctx.moveTo(3,-1);ctx.lineTo(6,6*Math.max(0,-stp));ctx.stroke();
+  // руки
+  ctx.strokeStyle='#3a63a0';
+  ctx.beginPath();ctx.moveTo(-5,-11);ctx.lineTo(-9,-5*stp);ctx.moveTo(5,-11);ctx.lineTo(9,5*stp);ctx.stroke();
+  // тело
+  ctx.fillStyle=hidden?'#5577aa':'#4a7fb5';rr(-6,-16,12,15,4);ctx.fill();
+  // голова
+  ctx.fillStyle='#f0c8a0';ctx.beginPath();ctx.arc(0,-19,6,0,7);ctx.fill();
+  ctx.fillStyle='#3a2a2a';ctx.beginPath();ctx.arc(2,-19,1.2,0,7);ctx.fill();
+  ctx.restore();
+}
+
+function drawDragon(mx,my,walk,chasing){
+  ctx.save();ctx.translate(mx,my);
+  const flap=Math.sin(walk*1.6)*0.6;
+  // хвост
+  ctx.strokeStyle='#1f5a24';ctx.lineWidth=4;ctx.lineCap='round';
+  ctx.beginPath();ctx.moveTo(-8,0);ctx.quadraticCurveTo(-20,-8,-24,6);ctx.stroke();
+  ctx.fillStyle='#18521d';ctx.beginPath();ctx.moveTo(-24,6);ctx.lineTo(-30,2);ctx.lineTo(-25,10);ctx.closePath();ctx.fill();
+  // крылья
+  ctx.fillStyle=chasing?'#7a1f1f':'#27593c';
+  ctx.beginPath();ctx.moveTo(-2,-6);ctx.lineTo(-18*flap-14,-22);ctx.lineTo(-8,-8);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(2,-6);ctx.lineTo(18*flap+14,-22);ctx.lineTo(8,-8);ctx.closePath();ctx.fill();
+  // тело
+  ctx.fillStyle='#2c7a35';ctx.beginPath();ctx.ellipse(0,0,13,8,0,0,7);ctx.fill();
+  // шея+голова
+  ctx.fillStyle='#2c7a35';ctx.beginPath();ctx.arc(4,-10,7,0,7);ctx.fill();
+  // морда
+  ctx.fillStyle='#2c7a35';ctx.beginPath();ctx.moveTo(8,-12);ctx.lineTo(16,-9);ctx.lineTo(8,-6);ctx.closePath();ctx.fill();
+  // глаза
+  ctx.fillStyle='#ffe';ctx.beginPath();ctx.arc(6,-12,2.2,0,7);ctx.arc(10,-12,2,0,7);ctx.fill();
+  ctx.fillStyle='#c0392b';ctx.beginPath();ctx.arc(6.4,-12,1,0,7);ctx.arc(10.4,-12,1,0,7);ctx.fill();
+  // пламя при погоне
+  if(chasing){ctx.fillStyle='#ff8c00';ctx.beginPath();ctx.moveTo(16,-8);ctx.lineTo(22+Math.random()*2,-10);ctx.lineTo(22+Math.random()*2,-5);ctx.closePath();ctx.fill();}
+  ctx.restore();
+}
+
+function drawHUD(){
+  const m=Math.floor(surviveSeconds/60).toString().padStart(2,'0'),s=Math.floor(surviveSeconds%60).toString().padStart(2,'0');
+  document.getElementById('tmr').textContent=m+':'+s;
+  document.getElementById('scr').textContent=score;
+}
+
 function draw(){
   ctx.fillStyle='#141319';ctx.fillRect(0,0,W,H);
-  // пол
   for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
     const ch=grid[y][x];
     if(ch==='.'){ctx.fillStyle=((x+y)%2)?'#1a1a22':'#181820';ctx.fillRect(x*TILE,y*TILE,TILE,TILE);}
     else if(ch==='#'){ctx.fillStyle='#2a2430';ctx.fillRect(x*TILE,y*TILE,TILE,TILE);ctx.strokeStyle='#3a3342';ctx.strokeRect(x*TILE+1,y*TILE+1,TILE-2,TILE-2);}
-    else if(ch==='B'){ctx.fillStyle='#10250f';ctx.fillRect(x*TILE,y*TILE,TILE,TILE);ctx.fillStyle='#1c3a18';ctx.beginPath();ctx.arc(x*TILE+TILE/2,y*TILE+TILE/2,TILE*0.42,0,7);ctx.fill();}
+    else if(ch==='B'){ctx.fillStyle='#0f2410';ctx.fillRect(x*TILE,y*TILE,TILE,TILE);ctx.fillStyle='#1e3d1a';ctx.beginPath();ctx.arc(x*TILE+TILE/2,y*TILE+TILE/2,TILE*0.42,0,7);ctx.fill();ctx.fillStyle='#2a5523';ctx.beginPath();ctx.arc(x*TILE+8,y*TILE+7,6,0,7);ctx.arc(x*TILE+TILE-8,y*TILE+9,6,0,7);ctx.fill();}
     else if(ch==='E'){const p=0.5+0.5*Math.sin(performance.now()/300);ctx.fillStyle=`rgba(${80+140*p},230,90,0.5)`;ctx.fillRect(x*TILE+4,y*TILE+4,TILE-8,TILE-8);ctx.strokeStyle='#7fe07f';ctx.strokeRect(x*TILE+4,y*TILE+4,TILE-8,TILE-8);}
   }
-  // шум
-  if(noise&&performance.now()/1000<noiseTimer){
-    const pr=(noiseTimer-performance.now()/1000)/4;
-    ctx.strokeStyle=`rgba(255,220,120,${0.5+0.5*Math.sin(performance.now()/80)})`;
-    ctx.lineWidth=2;
-    ctx.beginPath();ctx.arc(noise.x,noise.y,TILE*(0.3+0.6*(1-pr)),0,7);ctx.stroke();
-  }
-  // жертва
-  let vx=player.x,vy=player.y;
-  ctx.fillStyle=player.hidden?'#5577aa':'#8ab4f8';
-  ctx.beginPath();ctx.arc(vx,vy,7,0,7);ctx.fill();
-  if(player.hidden){ctx.fillStyle='#aae0ff';ctx.font='10px sans-serif';ctx.fillText('спрятан',vx-18,vy-12);}
-  // монстр
-  ctx.fillStyle=result==='lose'?'#ff2222':'#c0392b';
-  ctx.beginPath();ctx.arc(monster.x,monster.y,11,0,7);ctx.fill();
-  ctx.fillStyle='#ffe';
-  ctx.beginPath();ctx.arc(monster.x-4,monster.y-3,2.2,0,7);ctx.arc(monster.x+4,monster.y-3,2.2,0,7);ctx.fill();
-  ctx.fillStyle='#c0392b';ctx.beginPath();ctx.arc(monster.x,monster.y+4,3,0,7);ctx.fill();
-
-  // тьма-виньетка + свет вокруг жертвы
-  if(!over){
+  if(noise&&performance.now()/1000<noiseTimer){const pr=(noiseTimer-performance.now()/1000)/4;ctx.strokeStyle=`rgba(255,220,120,${0.5+0.5*Math.sin(performance.now()/80)})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(noise.x,noise.y,TILE*(0.3+0.6*(1-pr)),0,7);ctx.stroke();}
+  drawHuman(player.x,player.y,player.walk,player.hidden);
+  if(player.hidden){ctx.fillStyle='#aae0ff';ctx.font='10px sans-serif';ctx.fillText('спрятан',player.x-20,player.y-24);}
+  drawDragon(monster.x,monster.y,monster.walk,monster.state==='chase');
+  if(running){
     const g=ctx.createRadialGradient(player.x,player.y,10,player.x,player.y,TILE*5);
     g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,0.86)');
     ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   }
 }
 
-function showOverlay(){
-  const o=document.getElementById('ov'),c=document.getElementById('ovContent');
-  if(result==='win'){c.innerHTML='<h2>🏁 УШЛИ ОТ МОНСТРА!</h2><p>Команда выжила и добралась до выхода. Отличная работа: жертва бежала, отвлекающий — заманивал!</p>';(c.querySelector('h2')||null);}
-  else if(result==='lose'){c.innerHTML='<h2>💀 ПОЙМАЛИ</h2><p>Монстр настиг жертву. Попробуйте ещё — теперь отвлекателя кликайте чаще и прячьте жертву в кустах.</p>';}
-  else {c.innerHTML='<h2>⚡ ЭСТАФЕТА УЖАСА</h2><p>Игрок 1 (жертва) — стрелки/WASD, SPACE — прятаться в кустах.<br>Игрок 2 (отвлекающий) — клик мышью по карте бросает камень и манит монстра.<br>Дойдите до зелёного выхода.</p>';}
-  o.classList.add('show');
-}
+// ---------- ОВЕРЛЕИ ----------
+function ov(el){const o=document.getElementById('ov'),c=document.getElementById('ovContent');c.innerHTML=el;o.classList.add('show');}
 function hideOverlay(){document.getElementById('ov').classList.remove('show');}
+function showStart(){
+  ov('<h2 style="color:#e8b8b8;text-shadow:none;">⚡ ЭСТАФЕТА УЖАСА</h2>'
+    +'<p>Игрок 1 — жертва (стрелки/WASD, SPACE — прятаться в кустах).<br>Игрок 2 — отвлекающий (клик = камень, манит дракона).<br>Дойди до зелёного выхода, не дай себя поймать.</p>'
+    +'<div class="diffbtns">'
+    +'<button class="easy" onclick="choose(\'easy\')">😌 Легко</button>'
+    +'<button class="norm" onclick="choose(\'norm\')">🙂 Норм</button>'
+    +'<button class="hard" onclick="choose(\'hard\')">😈 Сложно</button>'
+    +'</div>');
+}
+function choose(k){lastDiffKey=k;diff=DIFF[k];startGame();}
+function showWin(){const m=String(Math.floor(surviveSeconds/60)).padStart(2,'0'),s=String(Math.floor(surviveSeconds%60)).padStart(2,'0');
+  ov('<h2>🏁 ПОБЕДА!</h2><p>Команда ушла от дракона! 🐉<br>Время: '+m+':'+s+' · Очки: <b>'+score+'</b></p><button class="btn" onclick="choose(lastDiffKey)">Играть снова</button>');}
+function showLose(){ov('<h2>💀 ПОЙМАЛИ!</h2><p>Дракон настиг жертву. Очки: <b>'+score+'</b>.<br>Попробуйте ещё — отвлекайте чаще и прячьтесь в кустах.</p><button class="btn" onclick="choose(lastDiffKey)">Играть снова</button>');}
 
+// ---------- УПРАВЛЕНИЕ ----------
 window.addEventListener('keydown',e=>{
   keys[e.code]=true;
-  if(over){ if(e.code==='Space'||e.code==='KeyR'){reset();hideOverlay();} }
-  else if(e.code==='Space'||e.code==='KeyE'){toggleHide();}
+  if(e.code==='Space'||e.code==='KeyE'){ if(running)toggleHide(); }
+  if(over&&(e.code==='Space'||e.code==='KeyR')){choose('norm');}
   e.preventDefault();
 });
 window.addEventListener('keyup',e=>{keys[e.code]=false;});
 cv.addEventListener('click',e=>{
-  if(over)return;
+  if(!running)return;
   if(noiseCooldown>0)return;
   const r=cv.getBoundingClientRect();
-  const x=((e.clientX-r.left)/r.width)*W, y=((e.clientY-r.top)/r.height)*H;
-  noise={x:x,y:y};noiseTimer=performance.now()/1000+4;noiseCooldown=1.1;
+  const x=((e.clientX-r.left)/r.width)*W,y=((e.clientY-r.top)/r.height)*H;
+  noise={x:x,y:y};noiseTimer=performance.now()/1000+4;noiseCooldown=1.1;sThrow();
 });
 
 let last=performance.now();
 function loop(now){
   const dt=Math.min((now-last)/1000,0.05);last=now;
-  if(!over)update(dt);
+  update(dt);
   draw();
-  if(over)showOverlay();
+  drawHUD();
+  if(over && !overShow){ overShow=true; if(result==='win') showWin(); else showLose(); }
   requestAnimationFrame(loop);
 }
-showOverlay();
+showStart();
 requestAnimationFrame(loop);
 </script>
 </body>
