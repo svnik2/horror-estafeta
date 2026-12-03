@@ -104,6 +104,7 @@ const player={x:0,y:0,hidden:false,walk:0};
 const monster={x:0,y:0,dir:0,state:'patrol',investigateUntil:0,lastSeen:null,walk:0};
 let noise=null,noiseTimer=0,noiseCooldown=0;
 let overShow=false,lastDiffKey='norm';
+let playerMoving=false,monsterMoving=false;
 let keys={};
 const imgV=new Image();imgV.src='assets/victim.png';
 const imgD=new Image();imgD.src='assets/dragon.png';
@@ -149,6 +150,7 @@ function updateMonster(dt){
   const nx=monster.x+mvx*speed*dt,ny=monster.y+mvy*speed*dt;
   if(!solid(nx/TILE,monster.y/TILE))monster.x=nx;
   if(!solid(monster.x/TILE,ny/TILE))monster.y=ny;
+  monsterMoving=(mvx!==0||mvy!==0);
   if(mvx||mvy)monster.walk+=speed*dt/10;
   const caught = player.hidden ? (dist(player,monster)<TILE*0.55) : (dist(player,monster)<TILE*0.7);
   if(caught){over=true;result='lose';running=false;sScream();}
@@ -161,6 +163,7 @@ function update(dt){
   const sp=TILE*3.4;let dx=0,dy=0;
   if(keys['ArrowLeft']||keys['KeyA'])dx=-1; if(keys['ArrowRight']||keys['KeyD'])dx=1;
   if(keys['ArrowUp']||keys['KeyW'])dy=-1;  if(keys['ArrowDown']||keys['KeyS'])dy=1;
+  playerMoving=(dx!==0||dy!==0);
   movePlayer(dx*sp*dt,dy*sp*dt);
   if(noiseCooldown>0)noiseCooldown-=dt;
   updateMonster(dt);
@@ -239,7 +242,22 @@ function draw(){
   }
   if(imgM.complete&&imgM.naturalWidth>0){ctx.globalAlpha=0.30;ctx.drawImage(imgM,0,0,W,H);ctx.globalAlpha=1;}
   if(noise&&performance.now()/1000<noiseTimer){const pr=(noiseTimer-performance.now()/1000)/4;ctx.strokeStyle=`rgba(255,220,120,${0.5+0.5*Math.sin(performance.now()/80)})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(noise.x,noise.y,TILE*(0.3+0.6*(1-pr)),0,7);ctx.stroke();}
-  if(imgV.complete&&imgV.naturalWidth>0){ctx.drawImage(imgV,player.x-14,player.y-16,28,32);}else drawHuman(player.x,player.y,player.walk,player.hidden);
+  if(imgV.complete&&imgV.naturalWidth>0){
+    const bob=playerMoving?Math.sin(player.walk)*1.5:0;
+    ctx.drawImage(imgV,player.x-14,player.y-16+bob,28,32);
+    if(playerMoving){
+      const st=Math.sin(player.walk),st2=Math.sin(player.walk+Math.PI);
+      ctx.lineCap='round';
+      // руки
+      ctx.strokeStyle='#41618f';ctx.lineWidth=2.6;
+      ctx.beginPath();ctx.moveTo(player.x-13,player.y-6);ctx.lineTo(player.x-18,player.y-2-st*3);
+      ctx.moveTo(player.x+13,player.y-6);ctx.lineTo(player.x+18,player.y-2-st2*3);ctx.stroke();
+      // ноги
+      ctx.strokeStyle='#24324a';ctx.lineWidth=2.8;
+      ctx.beginPath();ctx.moveTo(player.x-4,player.y+13);ctx.lineTo(player.x-8,player.y+20-Math.abs(st)*2);
+      ctx.moveTo(player.x+4,player.y+13);ctx.lineTo(player.x+8,player.y+20-Math.abs(st2)*2);ctx.stroke();
+    }
+  } else drawHuman(player.x,player.y,player.walk,player.hidden);
   drawFace(player.x,player.y-7,1.05);
   if(player.hidden){ctx.fillStyle='#aae0ff';ctx.font='11px sans-serif';ctx.fillText('спрятан',player.x-20,player.y-24);}
   // тьма-виньетка вокруг жертвы (мягкая; не прячет дракона)
@@ -249,7 +267,18 @@ function draw(){
     ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   }
   // дракон рисуем ПОВЕРХ тьмы — всегда виден
-  if(imgD.complete&&imgD.naturalWidth>0){ctx.drawImage(imgD,monster.x-22,monster.y-22,44,44);}else drawDragon(monster.x,monster.y,monster.walk,monster.state==='chase');
+  if(imgD.complete&&imgD.naturalWidth>0){
+    const bob=monsterMoving?Math.sin(monster.walk)*1.6:0;
+    const flap=monsterMoving?Math.sin(monster.walk*1.8)*0.7:0.12;
+    ctx.save();
+    ctx.globalAlpha=0.92;
+    ctx.fillStyle='#2f6b46';
+    ctx.beginPath();ctx.moveTo(monster.x-6,monster.y-4);ctx.lineTo(monster.x-26*flap-14,monster.y-24);ctx.lineTo(monster.x-10,monster.y+2);ctx.closePath();ctx.fill();
+    ctx.beginPath();ctx.moveTo(monster.x+6,monster.y-4);ctx.lineTo(monster.x+26*flap+14,monster.y-24);ctx.lineTo(monster.x+10,monster.y+2);ctx.closePath();ctx.fill();
+    ctx.globalAlpha=1;
+    ctx.drawImage(imgD,monster.x-22,monster.y-22+bob,44,44);
+    ctx.restore();
+  } else drawDragon(monster.x,monster.y,monster.walk,monster.state==='chase');
 }
 
 // ---------- ОВЕРЛЕИ ----------
