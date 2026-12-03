@@ -233,6 +233,7 @@ function drawHUD(){
 
 function draw(){
   ctx.fillStyle='#141319';ctx.fillRect(0,0,W,H);
+  if(running){
   for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
     const ch=grid[y][x];
     if(ch==='.'){ctx.fillStyle=((x+y)%2)?'#1a1a22':'#181820';ctx.fillRect(x*TILE,y*TILE,TILE,TILE);}
@@ -261,6 +262,7 @@ function draw(){
     ctx.drawImage(imgD,monster.x-22,monster.y-22+bob,44,44);
     ctx.restore();
   } else drawDragon(monster.x,monster.y,monster.walk,monster.state==='chase');
+  }
 }
 
 // ---------- ОВЕРЛЕИ ----------
