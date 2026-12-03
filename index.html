@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Эстафета ужаса — кооп-хоррор для двоих</title>
+<style>
+  html,body{margin:0;background:#0a0a12;color:#ddd;font-family:Segoe UI,Roboto,Arial,sans-serif;height:100%;}
+  body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100%;padding:12px;box-sizing:border-box;}
+  h1{color:#c0392b;text-shadow:0 0 12px #c0392b;letter-spacing:2px;margin:0 0 6px;}
+  .wrap{text-align:center;max-width:960px;}
+  canvas{background:#111;border:2px solid #3a2a2a;border-radius:10px;box-shadow:0 0 40px rgba(192,57,43,.35);display:block;margin:0 auto;cursor:crosshair;}
+  .hint{color:#9aa;font-size:14px;margin:10px 0 0;line-height:1.5;}
+  .hint b{color:#e8b8b8;}
+  .keys span{display:inline-block;border:1px solid #666;border-radius:5px;padding:1px 7px;margin:0 2px;background:#222;}
+  .overlay{position:absolute;inset:0;margin:auto;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.85);border-radius:10px;border:2px solid #3a2a2a;}
+  .overlay.show{display:flex;}
+  .panel{text-align:center;max-width:520px;padding:20px;color:#ddd;}
+  .panel h2{color:#c0392b;margin:0 0 10px;}
+  .panel p{font-size:16px;line-height:1.55;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>⚡ ЭСТАФЕТА УЖАСА</h1>
+  <div style="position:relative;display:inline-block;">
+    <canvas id="cv" width="840" height="448"></canvas>
+    <div class="overlay" id="ov">
+      <div class="panel" id="ovContent"></div>
+    </div>
+  </div>
+  <p class="hint">
+    <b>Игрок 1 — ЖЕРТВА:</b> <span>← ↑ ↓ → / WASD</span> — движение, <span>SPACE/E</span> — спрятаться в кустах (нельзя двигаться, пока спрятался).<br>
+    <b>Игрок 2 — ОТВЛЕКАЮЩИЙ:</b> <b>клик мышью</b> по карте — бросить камень (шум заманивает монстра туда), чтобы увести его от жертвы.<br>
+    Дойдите до зелёного выхода, не дайте монстру поймать жертву. 😈
+  </p>
+</div>
+
+<script>
+"use strict";
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const W=cv.width,H=cv.height,TILE=28,COLS=W/TILE,ROWS=H/TILE;
+// карта: # стена, . пол, B кусты(укрытие), E выход, M старт монстра, Y старт жертвы
+const MAP=[
+"##############################",
+"#Y..........B........#...E....",
+"#.....##........##.#.##.......#",
+"#......B......#....#..........#",
+"#..M...............#...B......#",
+"#....##....##.....##.......#..#",
+"#..........................#..#",
+"#..B........#..#..............#",
+"#.......##..#..##....B.......E#",
+"#..........#....#.............#",
+"#.......B..#....#....##.......#",
+"#....##...............#.......#",
+"#....#..............#..B......#",
+"#....#...#...E.......#........#",
+"#....#...#...............B....#",
+"##############################"
+];
+const SOLID={'#':1};
+let startY=null,startM=null,exitCells=[];
+let grid=[];
+for(let r=0;r<ROWS;r++){grid[r]=[];const row=MAP[r]||'';for(let c=0;c<COLS;c++){const ch=row.charAt(c)||'.';grid[r][c]=ch;if(ch==='Y')startY={x:c,y:r};if(ch==='M')startM={x:c,y:r};if(ch==='E')exitCells.push({x:c,y:r});}}
+function solid(x,y){x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=COLS||y>=ROWS)return true;return SOLID[grid[y][x]]===1;}
+function tile(x,y){return {x:Math.floor(x/TILE),y:Math.floor(y/TILE)};}
+
+const player={x:(startY.x+0.5)*TILE,y:(startY.y+0.5)*TILE,hidden:false,caught:false};
+const monster={x:(startM.x+0.5)*TILE,y:(startM.y+0.5)*TILE,dir:0,state:'patrol',investigateUntil:0,lastSeen:null};
+let noise=null,noiseTimer=0,noiseCooldown=0,over=false,result=null;
+let keys={};
+
+// общий свет/тайминг
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+function los(x0,y0,x1,y1){ // линия видимости между двумя точками (пикс.)
+  const sx=x0/TILE, sy=y0/TILE, ex=x1/TILE, ey=y1/TILE;
+  const steps=Math.max(Math.abs(ex-sx),Math.abs(ey-sy))*2;
+  for(let i=1;i<steps;i++){const t=i/steps;
+    const tx=Math.floor(sx+(ex-sx)*t), ty=Math.floor(sy+(ey-sy)*t);
+    if(solid(tx,ty))return false;}
+  return true;
+}
+
+function reset(){
+  player.x=(startY.x+0.5)*TILE;player.y=(startY.y+0.5)*TILE;player.hidden=false;player.caught=false;
+  monster.x=(startM.x+0.5)*TILE;monster.y=(startM.y+0.5)*TILE;monster.state='patrol';
+  noise=null;noiseTimer=0;over=false;result=null;
+}
+
+function movePlayer(dx,dy){
+  if(player.hidden||over)return;
+  const nx=player.x+dx, ny=player.y+dy;
+  if(!solid(nx/TILE,ny/TILE)&&!solid((player.x+dx)/TILE,(player.y)/TILE)&&!solid((player.x)/TILE,(player.y+dy)/TILE)){
+    player.x=nx;player.y=ny;
+  } else {
+    if(!solid(nx/TILE,player.y/TILE))player.x=nx;
+    if(!solid(player.x/TILE,ny/TILE))player.y=ny;
+  }
+  // выход
+  for(const e of exitCells){if(tile(player.x,player.y).x===e.x&&tile(player.x,player.y).y===e.y){over=true;result='win';}}
+}
+
+function nearBush(){const t=tile(player.x,player.y);return MAP[t.y].charAt(t.x)==='B';}
+function toggleHide(){if(player.hidden){player.hidden=false;}else if(nearBush()){player.hidden=true;}}
+
+function updateMonster(dt){
+  const pm=tile(player.x,player.y), cm=tile(monster.x,monster.y);
+  const canSee = !player.hidden && dist(player,monster)<TILE*6 && los(monster.x,monster.y,player.x,player.y);
+  const now=performance.now()/1000;
+
+  // выбор цели
+  let target=null;
+  if(noise && now<noiseTimer){ target={x:noise.x,y:noise.y}; monster.state='investigate'; monster.investigateUntil=now+2.5; }
+  else if(now<monster.investigateUntil && monster.investigateUntil>0){ target={x:monster.lastSeen?monster.lastSeen.x:monster.x,y:monster.lastSeen?monster.lastSeen.y:monster.y}; }
+  else if(canSee){ target={x:player.x,y:player.y}; monster.state='chase'; monster.lastSeen={x:player.x,y:player.y}; }
+  else { monster.state='patrol'; }
+
+  let mvx=0,mvy=0;
+  if(target){
+    const a=Math.atan2(target.y-monster.y,target.x-monster.x);
+    mvx=Math.cos(a);mvy=Math.sin(a);
+  } else {
+    // медленное блуждание
+    if(Math.random()<0.02){monster.dir=Math.random()*Math.PI*2;}
+    mvx=Math.cos(monster.dir);mvy=Math.sin(monster.dir);
+  }
+  const speed = monster.state==='chase'? TILE*2.1 : TILE*1.25;
+  const nx=monster.x+mvx*speed*dt, ny=monster.y+mvy*speed*dt;
+  if(!solid(nx/TILE,monster.y/TILE))monster.x=nx;
+  if(!solid(monster.x/TILE,ny/TILE))monster.y=ny;
+
+  // поймали?
+  if(dist(player,monster)<TILE*0.75){
+    if(player.hidden){ if(dist(player,monster)<TILE*0.55){over=true;result='lose';} }
+    else { over=true;result='lose'; }
+  }
+}
+
+function update(dt){
+  if(over)return;
+  const sp=TILE*3.2;
+  let dx=0,dy=0;
+  if(keys['ArrowLeft']||keys['KeyA'])dx=-1;
+  if(keys['ArrowRight']||keys['KeyD'])dx=1;
+  if(keys['ArrowUp']||keys['KeyW'])dy=-1;
+  if(keys['ArrowDown']||keys['KeyS'])dy=1;
+  movePlayer(dx*sp*dt,dy*sp*dt);
+
+  // шум игрока 2
+  if(noiseCooldown>0)noiseCooldown-=dt;
+  updateMonster(dt);
+}
+
+function draw(){
+  ctx.fillStyle='#141319';ctx.fillRect(0,0,W,H);
+  // пол
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++){
+    const ch=grid[y][x];
+    if(ch==='.'){ctx.fillStyle=((x+y)%2)?'#1a1a22':'#181820';ctx.fillRect(x*TILE,y*TILE,TILE,TILE);}
+    else if(ch==='#'){ctx.fillStyle='#2a2430';ctx.fillRect(x*TILE,y*TILE,TILE,TILE);ctx.strokeStyle='#3a3342';ctx.strokeRect(x*TILE+1,y*TILE+1,TILE-2,TILE-2);}
+    else if(ch==='B'){ctx.fillStyle='#10250f';ctx.fillRect(x*TILE,y*TILE,TILE,TILE);ctx.fillStyle='#1c3a18';ctx.beginPath();ctx.arc(x*TILE+TILE/2,y*TILE+TILE/2,TILE*0.42,0,7);ctx.fill();}
+    else if(ch==='E'){const p=0.5+0.5*Math.sin(performance.now()/300);ctx.fillStyle=`rgba(${80+140*p},230,90,0.5)`;ctx.fillRect(x*TILE+4,y*TILE+4,TILE-8,TILE-8);ctx.strokeStyle='#7fe07f';ctx.strokeRect(x*TILE+4,y*TILE+4,TILE-8,TILE-8);}
+  }
+  // шум
+  if(noise&&performance.now()/1000<noiseTimer){
+    const pr=(noiseTimer-performance.now()/1000)/4;
+    ctx.strokeStyle=`rgba(255,220,120,${0.5+0.5*Math.sin(performance.now()/80)})`;
+    ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(noise.x,noise.y,TILE*(0.3+0.6*(1-pr)),0,7);ctx.stroke();
+  }
+  // жертва
+  let vx=player.x,vy=player.y;
+  ctx.fillStyle=player.hidden?'#5577aa':'#8ab4f8';
+  ctx.beginPath();ctx.arc(vx,vy,7,0,7);ctx.fill();
+  if(player.hidden){ctx.fillStyle='#aae0ff';ctx.font='10px sans-serif';ctx.fillText('спрятан',vx-18,vy-12);}
+  // монстр
+  ctx.fillStyle=result==='lose'?'#ff2222':'#c0392b';
+  ctx.beginPath();ctx.arc(monster.x,monster.y,11,0,7);ctx.fill();
+  ctx.fillStyle='#ffe';
+  ctx.beginPath();ctx.arc(monster.x-4,monster.y-3,2.2,0,7);ctx.arc(monster.x+4,monster.y-3,2.2,0,7);ctx.fill();
+  ctx.fillStyle='#c0392b';ctx.beginPath();ctx.arc(monster.x,monster.y+4,3,0,7);ctx.fill();
+
+  // тьма-виньетка + свет вокруг жертвы
+  if(!over){
+    const g=ctx.createRadialGradient(player.x,player.y,10,player.x,player.y,TILE*5);
+    g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,0.86)');
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  }
+}
+
+function showOverlay(){
+  const o=document.getElementById('ov'),c=document.getElementById('ovContent');
+  if(result==='win'){c.innerHTML='<h2>🏁 УШЛИ ОТ МОНСТРА!</h2><p>Команда выжила и добралась до выхода. Отличная работа: жертва бежала, отвлекающий — заманивал!</p>';(c.querySelector('h2')||null);}
+  else if(result==='lose'){c.innerHTML='<h2>💀 ПОЙМАЛИ</h2><p>Монстр настиг жертву. Попробуйте ещё — теперь отвлекателя кликайте чаще и прячьте жертву в кустах.</p>';}
+  else {c.innerHTML='<h2>⚡ ЭСТАФЕТА УЖАСА</h2><p>Игрок 1 (жертва) — стрелки/WASD, SPACE — прятаться в кустах.<br>Игрок 2 (отвлекающий) — клик мышью по карте бросает камень и манит монстра.<br>Дойдите до зелёного выхода.</p>';}
+  o.classList.add('show');
+}
+function hideOverlay(){document.getElementById('ov').classList.remove('show');}
+
+window.addEventListener('keydown',e=>{
+  keys[e.code]=true;
+  if(over){ if(e.code==='Space'||e.code==='KeyR'){reset();hideOverlay();} }
+  else if(e.code==='Space'||e.code==='KeyE'){toggleHide();}
+  e.preventDefault();
+});
+window.addEventListener('keyup',e=>{keys[e.code]=false;});
+cv.addEventListener('click',e=>{
+  if(over)return;
+  if(noiseCooldown>0)return;
+  const r=cv.getBoundingClientRect();
+  const x=((e.clientX-r.left)/r.width)*W, y=((e.clientY-r.top)/r.height)*H;
+  noise={x:x,y:y};noiseTimer=performance.now()/1000+4;noiseCooldown=1.1;
+});
+
+let last=performance.now();
+function loop(now){
+  const dt=Math.min((now-last)/1000,0.05);last=now;
+  if(!over)update(dt);
+  draw();
+  if(over)showOverlay();
+  requestAnimationFrame(loop);
+}
+showOverlay();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
