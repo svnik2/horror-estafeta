@@ -251,24 +251,7 @@ function draw(){
   } else drawHuman(player.x,player.y,player.walk,player.hidden);
   drawFace(player.x,player.y-9,1.1);
   if(player.hidden){ctx.fillStyle='#aae0ff';ctx.font='11px sans-serif';ctx.fillText('спрятан',player.x-20,player.y-24);}
-  // тьма + «фонарик» на отдельном слое: светлый конус по направлению движения + свет вокруг человека
-  if(running){
-    const oc=owx;
-    oc.globalCompositeOperation='source-over';
-    oc.clearRect(0,0,W,H);
-    oc.fillStyle='rgba(2,2,6,0.87)'; oc.fillRect(0,0,W,H);      // тьма
-    oc.globalCompositeOperation='destination-out';                // вырезаем свет
-    const g0=oc.createRadialGradient(player.x,player.y,5,player.x,player.y,TILE*3.2);
-    g0.addColorStop(0,'rgba(0,0,0,1)'); g0.addColorStop(1,'rgba(0,0,0,0)');
-    oc.fillStyle=g0; oc.beginPath(); oc.arc(player.x,player.y,TILE*3.2,0,7); oc.fill();
-    oc.save(); oc.translate(player.x,player.y); oc.rotate(player.angle);
-    const gc=oc.createRadialGradient(0,0,8,0,0,TILE*7);
-    gc.addColorStop(0,'rgba(0,0,0,1)'); gc.addColorStop(1,'rgba(0,0,0,0)');
-    oc.fillStyle=gc;
-    oc.beginPath(); oc.moveTo(0,-1); oc.arc(0,0,TILE*7,-0.6,0.6); oc.closePath(); oc.fill();
-    oc.restore();
-    ctx.drawImage(owl,0,0);                                      // накладываем тьму (свет виден, человек цел)
-  }
+  // (фонарик добавляется дальше; пока никакой тьмы — человек виден)
   // дракон рисуем ПОВЕРХ тьмы — всегда виден
   if(imgD.complete&&imgD.naturalWidth>0){
     const bob=monsterMoving?Math.sin(monster.walk)*1.6:0;
