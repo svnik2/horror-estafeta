@@ -243,22 +243,11 @@ function draw(){
   if(imgM.complete&&imgM.naturalWidth>0){ctx.globalAlpha=0.30;ctx.drawImage(imgM,0,0,W,H);ctx.globalAlpha=1;}
   if(noise&&performance.now()/1000<noiseTimer){const pr=(noiseTimer-performance.now()/1000)/4;ctx.strokeStyle=`rgba(255,220,120,${0.5+0.5*Math.sin(performance.now()/80)})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(noise.x,noise.y,TILE*(0.3+0.6*(1-pr)),0,7);ctx.stroke();}
   if(imgV.complete&&imgV.naturalWidth>0){
-    const bob=playerMoving?Math.sin(player.walk)*1.5:0;
-    ctx.drawImage(imgV,player.x-14,player.y-16+bob,28,32);
-    if(playerMoving){
-      const st=Math.sin(player.walk),st2=Math.sin(player.walk+Math.PI);
-      ctx.lineCap='round';
-      // руки
-      ctx.strokeStyle='#41618f';ctx.lineWidth=2.6;
-      ctx.beginPath();ctx.moveTo(player.x-13,player.y-6);ctx.lineTo(player.x-18,player.y-2-st*3);
-      ctx.moveTo(player.x+13,player.y-6);ctx.lineTo(player.x+18,player.y-2-st2*3);ctx.stroke();
-      // ноги
-      ctx.strokeStyle='#24324a';ctx.lineWidth=2.8;
-      ctx.beginPath();ctx.moveTo(player.x-4,player.y+13);ctx.lineTo(player.x-8,player.y+20-Math.abs(st)*2);
-      ctx.moveTo(player.x+4,player.y+13);ctx.lineTo(player.x+8,player.y+20-Math.abs(st2)*2);ctx.stroke();
-    }
+    const bob=playerMoving?Math.sin(player.walk)*1.6:0;
+    const lean=playerMoving?Math.sin(player.walk)*0.09:0;
+    ctx.save();ctx.translate(player.x,player.y-16+bob);ctx.rotate(lean);ctx.drawImage(imgV,-15,-16,30,32);ctx.restore();
   } else drawHuman(player.x,player.y,player.walk,player.hidden);
-  drawFace(player.x,player.y-7,1.05);
+  drawFace(player.x,player.y-9,1.1);
   if(player.hidden){ctx.fillStyle='#aae0ff';ctx.font='11px sans-serif';ctx.fillText('спрятан',player.x-20,player.y-24);}
   // тьма-виньетка вокруг жертвы (мягкая; не прячет дракона)
   if(running){
