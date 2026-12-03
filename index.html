@@ -60,7 +60,6 @@
 "use strict";
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 const W=cv.width,H=cv.height,TILE=28,COLS=W/TILE,ROWS=H/TILE;
-const owl=document.createElement('canvas');owl.width=W;owl.height=H;const owx=owl.getContext('2d');
 const MAP=[
 "##############################",
 "#Y..........B........#...E....",
@@ -101,7 +100,7 @@ function sWin(){if(audio()){const ns=[392,494,587,784];ns.forEach((f,i)=>tone(f,
 const DIFF={easy:{speed:1.75,chase:2.35,vision:5,name:'Легко'},norm:{speed:2.4,chase:3.0,vision:6.5,name:'Норм'},hard:{speed:3.0,chase:3.8,vision:8,name:'Сложно'}};
 let diff=DIFF.norm;
 let running=false,over=false,result=null,startTime=0,score=0,surviveSeconds=0;
-const player={x:0,y:0,hidden:false,walk:0,angle:0};
+const player={x:0,y:0,hidden:false,walk:0};
 const monster={x:0,y:0,dir:0,state:'patrol',investigateUntil:0,lastSeen:null,walk:0};
 let noise=null,noiseTimer=0,noiseCooldown=0;
 let overShow=false,lastDiffKey='norm';
@@ -165,7 +164,6 @@ function update(dt){
   if(keys['ArrowLeft']||keys['KeyA'])dx=-1; if(keys['ArrowRight']||keys['KeyD'])dx=1;
   if(keys['ArrowUp']||keys['KeyW'])dy=-1;  if(keys['ArrowDown']||keys['KeyS'])dy=1;
   playerMoving=(dx!==0||dy!==0);
-  if(playerMoving)player.angle=Math.atan2(dy,dx);
   movePlayer(dx*sp*dt,dy*sp*dt);
   if(noiseCooldown>0)noiseCooldown-=dt;
   updateMonster(dt);
@@ -251,24 +249,11 @@ function draw(){
   } else drawHuman(player.x,player.y,player.walk,player.hidden);
   drawFace(player.x,player.y-9,1.1);
   if(player.hidden){ctx.fillStyle='#aae0ff';ctx.font='11px sans-serif';ctx.fillText('спрятан',player.x-20,player.y-24);}
-  // фонарик: тьма на отдельном слое; свет вокруг человека + конус по направлению движения
+  // тьма-виньетка вокруг жертвы (мягкая; не прячет дракона)
   if(running){
-    const oc=owx;
-    oc.setTransform(1,0,0,1,0,0);
-    oc.globalCompositeOperation='source-over';
-    oc.clearRect(0,0,W,H);
-    oc.fillStyle='rgba(2,2,6,0.72)'; oc.fillRect(0,0,W,H);      // тьма
-    oc.globalCompositeOperation='destination-out';               // вырезаем свет
-    const g0=oc.createRadialGradient(player.x,player.y,6,player.x,player.y,TILE*3.6);
-    g0.addColorStop(0,'rgba(0,0,0,1)'); g0.addColorStop(1,'rgba(0,0,0,0)');
-    oc.fillStyle=g0; oc.beginPath(); oc.arc(player.x,player.y,TILE*3.6,0,7); oc.fill();
-    oc.save(); oc.translate(player.x,player.y); oc.rotate(player.angle);
-    const gc=oc.createRadialGradient(0,0,8,0,0,TILE*7);
-    gc.addColorStop(0,'rgba(0,0,0,1)'); gc.addColorStop(1,'rgba(0,0,0,0)');
-    oc.fillStyle=gc;
-    oc.beginPath(); oc.moveTo(0,-1); oc.arc(0,0,TILE*7,-0.6,0.6); oc.closePath(); oc.fill();
-    oc.restore();
-    ctx.drawImage(owl,0,0);                                      // накладываем тьму поверх сцены
+    const g=ctx.createRadialGradient(player.x,player.y,12,player.x,player.y,TILE*4.5);
+    g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,0.78)');
+    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   }
   // дракон рисуем ПОВЕРХ тьмы — всегда виден
   if(imgD.complete&&imgD.naturalWidth>0){
