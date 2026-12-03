@@ -22,7 +22,7 @@
   .hint{color:#9aa;font-size:14px;margin:8px 0 0;line-height:1.5;}
   .hint b{color:#e8b8b8;}
   .keys span{display:inline-block;border:1px solid #666;border-radius:5px;padding:1px 7px;margin:0 2px;background:#222;}
-  .overlay{position:absolute;inset:0;margin:auto;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.86);border-radius:10px;border:2px solid #3a2a2a;}
+  .overlay{position:absolute;inset:0;margin:auto;display:none;align-items:center;justify-content:center;background:linear-gradient(rgba(0,0,0,.82),rgba(4,3,8,.92)),url('assets/mansion.jpg') center/cover;border-radius:10px;border:2px solid #3a2a2a;}
   .overlay.show{display:flex;}
   .panel{text-align:center;max-width:540px;padding:20px;color:#ddd;}
   .panel h2{color:#e74c3c;margin:0 0 10px;text-shadow:0 0 10px #e74c3c;}
@@ -107,6 +107,7 @@ let overShow=false,lastDiffKey='norm';
 let keys={};
 const imgV=new Image();imgV.src='assets/victim.png';
 const imgD=new Image();imgD.src='assets/dragon.png';
+const imgM=new Image();imgM.src='assets/mansion.jpg';
 function toggleFs(){const el=document.documentElement;if(!document.fullscreenElement){if(el.requestFullscreen)el.requestFullscreen();}else{if(document.exitFullscreen)document.exitFullscreen();}}
 
 function mainReset(){
@@ -236,6 +237,7 @@ function draw(){
     else if(ch==='B'){ctx.fillStyle='#0f2410';ctx.fillRect(x*TILE,y*TILE,TILE,TILE);ctx.fillStyle='#1e3d1a';ctx.beginPath();ctx.arc(x*TILE+TILE/2,y*TILE+TILE/2,TILE*0.42,0,7);ctx.fill();ctx.fillStyle='#2a5523';ctx.beginPath();ctx.arc(x*TILE+8,y*TILE+7,6,0,7);ctx.arc(x*TILE+TILE-8,y*TILE+9,6,0,7);ctx.fill();}
     else if(ch==='E'){const p=0.5+0.5*Math.sin(performance.now()/300);ctx.fillStyle=`rgba(${80+140*p},230,90,0.5)`;ctx.fillRect(x*TILE+4,y*TILE+4,TILE-8,TILE-8);ctx.strokeStyle='#7fe07f';ctx.strokeRect(x*TILE+4,y*TILE+4,TILE-8,TILE-8);}
   }
+  if(imgM.complete&&imgM.naturalWidth>0){ctx.globalAlpha=0.16;ctx.drawImage(imgM,0,0,W,H);ctx.globalAlpha=1;}
   if(noise&&performance.now()/1000<noiseTimer){const pr=(noiseTimer-performance.now()/1000)/4;ctx.strokeStyle=`rgba(255,220,120,${0.5+0.5*Math.sin(performance.now()/80)})`;ctx.lineWidth=2;ctx.beginPath();ctx.arc(noise.x,noise.y,TILE*(0.3+0.6*(1-pr)),0,7);ctx.stroke();}
   if(imgV.complete&&imgV.naturalWidth>0){ctx.drawImage(imgV,player.x-14,player.y-16,28,32);}else drawHuman(player.x,player.y,player.walk,player.hidden);
   drawFace(player.x,player.y-7,1.05);
