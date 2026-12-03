@@ -249,13 +249,7 @@ function draw(){
   } else drawHuman(player.x,player.y,player.walk,player.hidden);
   drawFace(player.x,player.y-9,1.1);
   if(player.hidden){ctx.fillStyle='#aae0ff';ctx.font='11px sans-serif';ctx.fillText('спрятан',player.x-20,player.y-24);}
-  // тьма-виньетка вокруг жертвы (мягкая; не прячет дракона)
-  if(running){
-    const g=ctx.createRadialGradient(player.x,player.y,12,player.x,player.y,TILE*4.5);
-    g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,0.78)');
-    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  }
-  // дракон рисуем ПОВЕРХ тьмы — всегда виден
+  // дракон рисуем поверх — всегда виден
   if(imgD.complete&&imgD.naturalWidth>0){
     const bob=monsterMoving?Math.sin(monster.walk)*1.6:0;
     const flap=monsterMoving?Math.sin(monster.walk*1.8)*0.7:0.12;
