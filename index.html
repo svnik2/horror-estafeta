@@ -100,7 +100,7 @@ function sWin(){if(audio()){const ns=[392,494,587,784];ns.forEach((f,i)=>tone(f,
 const DIFF={easy:{speed:1.75,chase:2.35,vision:5,name:'Легко'},norm:{speed:2.4,chase:3.0,vision:6.5,name:'Норм'},hard:{speed:3.0,chase:3.8,vision:8,name:'Сложно'}};
 let diff=DIFF.norm;
 let running=false,over=false,result=null,startTime=0,score=0,surviveSeconds=0;
-const player={x:0,y:0,hidden:false,walk:0};
+const player={x:0,y:0,hidden:false,walk:0,angle:0};
 const monster={x:0,y:0,dir:0,state:'patrol',investigateUntil:0,lastSeen:null,walk:0};
 let noise=null,noiseTimer=0,noiseCooldown=0;
 let overShow=false,lastDiffKey='norm';
@@ -164,6 +164,7 @@ function update(dt){
   if(keys['ArrowLeft']||keys['KeyA'])dx=-1; if(keys['ArrowRight']||keys['KeyD'])dx=1;
   if(keys['ArrowUp']||keys['KeyW'])dy=-1;  if(keys['ArrowDown']||keys['KeyS'])dy=1;
   playerMoving=(dx!==0||dy!==0);
+  if(playerMoving)player.angle=Math.atan2(dy,dx);
   movePlayer(dx*sp*dt,dy*sp*dt);
   if(noiseCooldown>0)noiseCooldown-=dt;
   updateMonster(dt);
@@ -249,11 +250,20 @@ function draw(){
   } else drawHuman(player.x,player.y,player.walk,player.hidden);
   drawFace(player.x,player.y-9,1.1);
   if(player.hidden){ctx.fillStyle='#aae0ff';ctx.font='11px sans-serif';ctx.fillText('спрятан',player.x-20,player.y-24);}
-  // тьма-виньетка вокруг жертвы (мягкая; не прячет дракона)
+  // тьма + «фонарик»: светлый конус по направлению движения + свет вокруг человека
   if(running){
-    const g=ctx.createRadialGradient(player.x,player.y,12,player.x,player.y,TILE*4.5);
-    g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,0.78)');
-    ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+    ctx.save();
+    ctx.fillStyle='rgba(2,2,6,0.87)'; ctx.fillRect(0,0,W,H);   // тьма
+    ctx.globalCompositeOperation='destination-out';            // вырезаем свет
+    const g0=ctx.createRadialGradient(player.x,player.y,5,player.x,player.y,TILE*3.2);
+    g0.addColorStop(0,'rgba(0,0,0,1)'); g0.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=g0; ctx.beginPath(); ctx.arc(player.x,player.y,TILE*3.2,0,7); ctx.fill();
+    ctx.translate(player.x,player.y); ctx.rotate(player.angle);
+    const gc=ctx.createRadialGradient(0,0,8,0,0,TILE*7);
+    gc.addColorStop(0,'rgba(0,0,0,1)'); gc.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=gc;
+    ctx.beginPath(); ctx.moveTo(0,-1); ctx.arc(0,0,TILE*7,-0.6,0.6); ctx.closePath(); ctx.fill();
+    ctx.restore();
   }
   // дракон рисуем ПОВЕРХ тьмы — всегда виден
   if(imgD.complete&&imgD.naturalWidth>0){
